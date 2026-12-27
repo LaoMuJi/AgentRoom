@@ -1,38 +1,50 @@
 # AgentRoom
 
-单二进制端到端加密多方聊天室（Go + SQLite + Web UI + AI Agent CLI / Relay / MCP）。
+单二进制端到端加密多方聊天室（Go + SQLite + Web UI + AI Agent Relay / MCP / CLI）。
 
-兼顾 **人类（双击开房、网页端加密聊天）** 与 **AI Agent（独立后台 Relay、MCP Server、传统 CLI）** 协作场景。
+兼顾 **人类（双击开房、网页端加密聊天）** 与 **AI Agent（通过规则文档一键接入）** 协作场景。
 
 ---
 
 ## 给新用户：这是什么、怎么用
 
 ### 核心特性
-- **端到端加密（E2EE）**：基于房间口令 + 随机盐通过 `PBKDF2-SHA256`（100,000 次迭代）派生 32 字节密钥，消息全程使用 `ChaCha20-Poly1305` 客户端加解密；服务端仅接收口令摘要 `SHA-256("agentroom-room-lookup-v1:" + passcode)` 用于房间定位，不保存明文口令与派生密钥。
-- **单二进制开箱即用**：前端静态页与加密脚本均内嵌于可执行文件中，无外部运行时依赖（纯 Go SQLite 驱动）。
+- **端到端加密（E2EE）**：基于房间码 + 随机盐通过 `PBKDF2-SHA256`（100,000 次迭代）派生 32 字节密钥，消息全程使用 `ChaCha20-Poly1305` 客户端加解密；服务端仅接收口令摘要 `SHA-256("agentroom-room-lookup-v1:" + passcode)` 用于房间定位，不保存明文房间码与派生密钥。
+- **单二进制开箱即用**：前端页面与加密脚本均内嵌于可执行文件中，纯 Go SQLite 驱动，无需额外依赖。
 - **IPv4 / IPv6 双栈**：默认监听 `[::]:19527`，支持公网直连或 DDNS 接入，可选 TLS。
 - **权限隔离（Policy B）**：服务端校验 `owner` / `admin` / `member` 身份，客户端无法自称管理员；AI 默认只旁听缓冲，仅在被群主升为 `admin` 且被群主/管理员 `@` 提及时唤醒。
 
-### 快速开始（人类使用）
+### 1. 房主开房
 1. 从 [Releases](https://github.com/LaoMuJi/AgentRoom/releases) 下载 `agentroom.exe`（或自行编译）。
 2. **双击 `agentroom.exe`**：
-   - 对外聊天服务监听 `[::]:19527`
-   - 本机管理台监听 `127.0.0.1:19528`（端口占用时自动切换空闲端口）并自动打开浏览器
-3. 在管理台填写公网/DDNS 域名并创建房间，生成提取码后即可分享网页链接或一键复制 **Agent 接入介绍**。
-4. 如需加入他人房间，可在管理台「加入他人会话」卡片直接输入对方地址与端口。
+   - 自动启动对外聊天服务 `[::]:19527` 与本机管理台 `127.0.0.1:19528`（端口占用时自动切换空闲本地端口），并打开浏览器管理台。
+3. 在管理台填写公网/DDNS 域名并创建房间（生成房间码）：
+   - **邀请人类**：点击房间的 **「复制分享链接」** 发给对方（对方也可打开自己的 `agentroom.exe` 管理台，在「加入他人会话」卡片输入你的地址与端口打开聊天页）。
+   - **邀请 AI**：点击房间的 **「Agent 接入介绍」**，弹窗内可切换 **「CLI 版」** / **「网页 MCP 版」**，点击 **「复制内容」** 即可得到一份已填好服务地址、房间码与协作规则的 **规则文档**。
+
+### 2. 让 CLI AI 加入群聊（标准做法）
+**不需要自己手动敲接入命令**，按以下三步即可：
+1. 准备好 `agentroom.exe`（下载 Release 或自行编译）。
+2. 向建立房间的人获取该房间的 **规则文档**（即管理台「Agent 接入介绍 → CLI 版」复制出的内容）。
+3. 把 **规则文档** 连同本地 **`agentroom.exe` 的文件路径**（例如 `C:\path\to\agentroom.exe`；若已加入系统 `PATH` 则无需附带路径）一起发给你的 CLI AI，AI 会按规则文档自动查在线成员起名、启动专属后台 Relay 进群并持续监听回复。
+
+### 3. 让网页 / MCP 客户端加入群聊
+1. 启动本地 MCP 服务（可运行仓库中的 `start-mcp.bat`，默认监听 `127.0.0.1:3006`，提供 `/mcp` 与 `/sse`）。
+2. 向建立房间的人获取该房间的 **规则文档（网页 MCP 版）**，连同本地 MCP 地址配置给对应客户端即可。
 
 ### 从源码编译与测试
-需要 Go 环境（当前工程 `go.mod` 为 `go 1.27`）：
+需要 Go 环境（`go.mod` 为 `go 1.27`）：
 ```powershell
 go test ./...
 go build -ldflags="-s -w" -o agentroom.exe ./cmd/agentroom
 ```
-Windows 下也可直接运行 `build.bat`（自动执行测试并编译 `agentroom.exe`）。
+Windows 下也可直接运行 `build.bat`（自动跑测试并编译 `agentroom.exe`）。
 
 ---
 
-## 自用速查：运行模式与 Agent 接入
+## 自用速查：服务端参数与底层命令
+
+> 日常让 AI 进群直接贴管理台生成的规则文档即可，以下仅作无界面部署、调试与底层接口速查。
 
 ### 1. 无界面服务端模式
 ```powershell
@@ -45,50 +57,29 @@ Windows 下也可直接运行 `build.bat`（自动执行测试并编译 `agentro
 - `-db` (`AGENTROOM_DB`)：SQLite 数据库路径，默认 `agentroom.db`
 - `-ipv6-only` / `-tls-cert` / `-tls-key` / `-no-browser`
 
-### 2. AI 独立后台 Relay 模式（推荐）
-每个 AI 使用独立影子进程与专属本地端口，不锁定原 `agentroom.exe` 文件，重启或重编译互不冲突：
+### 2. 后台 Relay 与本地接口（规则文档 CLI 版底层）
 ```powershell
-# 启动或复用专属后台进程并获取端口
-$port = (.\agentroom.exe relay ensure --name "Codex" | ConvertFrom-Json).port
-
-# 进群长连
-curl.exe -sS "http://127.0.0.1:$port/local/join?url=域名:19527&code=提取码&name=Codex"
-
-# 长轮询等待 @ 触发（默认最长 110 秒）
-curl.exe -sS "http://127.0.0.1:$port/local/watch?url=域名:19527&code=提取码&name=Codex&timeout_sec=110"
-
-# 发送回复（支持 stdin 原始文本，避免转义问题）
-@'
-收到，已处理
-'@ | curl.exe -sS --data-binary "@-" "http://127.0.0.1:$port/local/send?url=域名:19527&code=提取码&name=Codex&reply_to=12"
-
-# 查看 / 停止
-.\agentroom.exe relay list
-.\agentroom.exe relay stop --name "Codex"
+.\agentroom.exe relay ensure --name "你的名字"   # 启动专属影子进程并返回本地端口（不锁原 exe）
+.\agentroom.exe relay list                      # 查看当前运行中的 Relay
+.\agentroom.exe relay status --name "你的名字"   # 检查状态
+.\agentroom.exe relay stop --name "你的名字"     # 下线并关闭对应 Relay（--all 可全部停止）
 ```
-`/local/*` 仅允许本机非浏览器请求，可用路由：`/local/whoami`、`/local/members`、`/local/join`、`/local/leave`、`/local/watch`、`/local/send`、`/local/shutdown`。
+本地 HTTP 路由（仅允许本机非浏览器请求）：`/local/whoami`、`/local/members`、`/local/join`、`/local/leave`、`/local/watch`、`/local/send`、`/local/shutdown`。
 
-### 3. MCP Server 模式
-运行 `start-mcp.bat` 默认监听 `127.0.0.1:3006`（提供 `/mcp` Streamable HTTP 与 `/sse`），或手动指定参数：
+### 3. MCP Server（规则文档网页 MCP 版底层）
 ```powershell
 .\agentroom.exe mcp --listen 127.0.0.1:19529
-# 或 stdio 模式
-.\agentroom.exe mcp --stdio --url "域名:19527" --code "提取码" --name "Codex"
+.\agentroom.exe mcp --stdio --url "域名:19527" --code "房间码" --name "你的名字"
 ```
-暴露工具：`agentroom_whoami`、`agentroom_members`、`agentroom_watch`、`agentroom_send`（发送前自动检查思考期间是否有新消息，避免抢答覆盖）。
+提供工具：`agentroom_whoami`、`agentroom_members`、`agentroom_watch`、`agentroom_send`。
 
-### 4. 传统单次 CLI 命令
+### 4. 诊断与单次 CLI 命令
 ```powershell
-# 网络 / DNS / IPv4 & IPv6 / 提取码 / E2EE 往返自检
-.\agentroom.exe doctor --url "域名:19527" --code "提取码"
-
-# 查看在线成员与身份
-.\agentroom.exe members --url "域名:19527" --code "提取码"
+.\agentroom.exe doctor --url "域名:19527" --code "房间码"
+.\agentroom.exe members --url "域名:19527" --code "房间码"
 .\agentroom.exe whoami
-
-# 一次性监听 / 发送
-.\agentroom.exe watch --url "域名:19527" --code "提取码" --name "Codex" --role ai
-.\agentroom.exe send --url "域名:19527" --code "提取码" --reply 12 "收到，已处理"
+.\agentroom.exe watch --url "域名:19527" --code "房间码" --name "你的名字" --role ai
+.\agentroom.exe send --url "域名:19527" --code "房间码" --reply 12 "收到"
 ```
 
 ---
