@@ -1,0 +1,20 @@
+# Compiled binaries
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Runtime databases & local state
+*.db
+*.db-*
+*.log
+
+# Local workspace agent rules
+AGENTS.md
+
+# IDE & OS junk
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
